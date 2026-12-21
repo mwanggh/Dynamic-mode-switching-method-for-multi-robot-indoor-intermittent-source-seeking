@@ -1,8 +1,10 @@
 # Dynamic-mode-switching-method-for-multi-robot-indoor-intermittent-source-seeking
 
+[View Paper](https://www.worldscientific.com/doi/abs/10.1142/S2301385028500653)
+
 ## Source code
 
-**The source code will be uploaded after the article is accepted.**
+Robot simulations were conducted using the [Gazebo](https://gazebosim.org/home) simulation environment on the [ROS](https://www.ros.org/) platform. The source search is performed by the [TurtleBot3](https://emanual.robotis.com/docs/en/platform/turtlebot3/overview/) Burger robot, equipped with a single-line lidar, MOX concentration sensor, and anemometer. The ROS version is [Noetic](https://wiki.ros.org/noetic).
 
 ## Dataset
 
@@ -18,4 +20,12 @@
 
 ## Cite this paper
 
-**Paper information will be updated after the paper is published.**
+```
+@article{wang2026dynamic,
+  title={Dynamic Mode-Switching Method for Multi-Robot Indoor Intermittent Source Seeking},
+  author={Wang, Miao and Xin, Bin and Dong, Yi and Du, Zhaofeng and Lu, Yufan and Qu, Yun},
+  journal={Unmanned Systems},
+  year={2026},
+  publisher={World Scientific}
+}
+```
