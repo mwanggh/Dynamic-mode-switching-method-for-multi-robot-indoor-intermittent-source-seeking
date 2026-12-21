@@ -1,0 +1,10 @@
+string robotid
+int32 iteration
+float64 time
+float64 robotx
+float64 roboty
+float64 realx
+float64 realy
+float64[] pointsx
+float64[] pointsy
+int16[] pointstype

@@ -1,0 +1,376 @@
+
+<launch>
+<arg name="model" default="burger" doc="model type [burger, waffle, waffle_pi]"/>
+
+<arg name="source_x_pos" default="2.2" />
+<arg name="source_y_pos" default="-0.5" />
+<arg name="source_z_pos" default="0.6" />
+<arg name="goal_reach_th" default="0.5" />
+<arg name="robot_r" default="0.15" />
+
+<arg name="manager_topic" default="/manager" />
+<arg name="net_topic" default="/net" />
+<arg name="visual" default="true" />
+<arg name="data_path" default="/home/wang/House07_1_3_08_KI_R3_S3030"/>
+
+<arg name="iter_rate" default="1" />
+<arg name="max_iter" default="360" />
+<arg name="com_range" default="500.0" />
+<arg name="method" default="dmss" />
+<arg name="robot_number" default="3"/>
+
+<!-- ros log -->
+<env name="ROSCONSOLE_FORMAT" value="[${severity}] [${time}] [${node}]: ${message}"/>
+
+<!-- Gazebo -->
+<include file="$(find gazebo_ros)/launch/empty_world.launch">
+<arg name="world_name" value="$(find dmss)/params/gazebo/world/House07.world"/>
+<arg name="paused" value="false"/>
+<arg name="use_sim_time" value="true"/>
+<arg name="gui" value="$(arg visual)"/>
+<arg name="headless" value="false"/>
+<arg name="debug" value="false"/>
+</include>
+
+<!-- GADEN Player -->
+<include file="/home/wang/disk1/sls1/gaden_tv/House07/House07_1_3_08_KI_S3030/player.launch" />
+
+<!-- manager -->
+<node name="manager" pkg="dmss" type="dmss_manager_node" output="log" required="true">
+<param name="robot_number" value="$(arg robot_number)" />
+<param name="max_iter" value="$(arg max_iter)" />
+<param name="source_x_pos" value="$(arg source_x_pos)" />
+<param name="source_y_pos" value="$(arg source_y_pos)" />
+<param name="goal_reach_th" value="$(arg goal_reach_th)" />
+<param name="stuck_duration_th" value="60.0" />
+<param name="data_path" value="$(arg data_path)" />
+<param name="manager_topic" value="$(arg manager_topic)" />
+</node>
+
+<arg name="robot1" default="r1"/>
+<arg name="robot1_x_pos" default="-0.5"/>
+<arg name="robot1_y_pos" default="-0.2"/>
+<arg name="robot1_z_pos" default="0.3"/>
+<arg name="robot1_yaw"   default="1.57"/>
+
+<group ns = "$(arg robot1)">
+
+<!-- robot state publisher -->
+<node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" output="screen">
+<param name="publish_frequency" type="double" value="50.0" />
+<param name="tf_prefix" value="$(arg robot1)" />
+</node>
+
+<!-- spawn urdf -->
+<param name="robot_description" command="$(find xacro)/xacro --inorder $(find dmss)/params/gazebo/urdf/$(arg robot1).tb3b.urdf.xacro" />
+<node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" args="-urdf -model $(arg robot1) -x $(arg robot1_x_pos) -y $(arg robot1_y_pos) -z $(arg robot1_z_pos) -Y $(arg robot1_yaw) -param robot_description" />
+
+<!-- laser_filters -->
+<node pkg="laser_filters" type="scan_to_scan_filter_chain" output="screen" name="laser_filter">
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/laser_filters.yaml" />
+<remap from="/scan" to="/$(arg robot1)/scan"/>
+<remap from="/scan_filtered" to="/$(arg robot1)/scan_filtered"/>
+</node>
+
+<!-- Gmapping -->
+<node pkg="gmapping" type="slam_gmapping" name="turtlebot3_slam_gmapping" output="log">
+<remap from="/$(arg robot1)/scan" to="/$(arg robot1)/scan_filtered"/>
+<param name="base_frame" value="$(arg robot1)/base_footprint"/>
+<param name="odom_frame" value="$(arg robot1)/odom"/>
+<param name="map_frame"  value="$(arg robot1)/map"/>
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/gmapping.yaml" />
+</node>
+
+<!-- move_base -->
+<node pkg="move_base" type="move_base" respawn="false" name="move_base" output="screen">
+<param name="base_global_planner" value="navfn/NavfnROS"/>
+<param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/costmap_common_params_$(arg model).yaml" command="load" ns="global_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/costmap_common_params_$(arg model).yaml" command="load" ns="local_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/local_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/global_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/move_base_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot1)/dwa_local_planner_params_$(arg model).yaml" command="load" />
+<remap from="cmd_vel" to="/$(arg robot1)/cmd_vel"/>
+<remap from="odom" to="/$(arg robot1)/odom"/>
+</node>
+
+<!-- gas_sensor -->
+<node pkg="simulated_gas_sensor" type="simulated_gas_sensor" name="fake_mox" output="screen">
+<param name="/sensor_model" value="0" />
+<param name="odom_topic_name" value="/$(arg robot1)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/Sensor_reading" to="/$(arg robot1)/Sensor_reading" />
+<remap from="/Sensor_display" to="/$(arg robot1)/Sensor_display" />
+</node>
+
+<!-- anemometer -->
+<node pkg="simulated_anemometer" type="simulated_anemometer" name="fake_anemometer" output="screen">	        
+<param name="odom_topic_name" value="/$(arg robot1)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/WindSensor_reading" to="/$(arg robot1)/WindSensor_reading" />
+<remap from="/WindSensor_display" to="/$(arg robot1)/WindSensor_display" />
+</node>
+
+<!-- main -->
+<node name="main" pkg="dmss" type="dmss_node" output="log" required="true">
+<param name="robot_id" value="$(arg robot1)" />
+<param name="manager_topic" value="$(arg manager_topic)" />
+<param name="net_topic" value="$(arg net_topic)" />
+<param name="max_tracker" value="1" />
+<param name="iter_rate" value="$(arg iter_rate)" />
+<param name="map_topic" value="/$(arg robot1)/map" />
+<param name="pose_topic" value="/$(arg robot1)/odom" />
+<param name="real_pose_topic" value="/$(arg robot1)/global_odom" />
+<param name="move_base_name" value="/$(arg robot1)/move_base" />
+<param name="gas_sensor_topic" value="/$(arg robot1)/Sensor_reading" />
+<param name="anemometer_topic" value="/$(arg robot1)/WindSensor_reading" />
+<param name="data_path" value="$(arg data_path)" />
+<param name="visual" value="$(arg visual)" />
+
+<param name="rrt_max_iter" value="200" />
+<param name="rrt_max_r" value="3.0" />
+<param name="rrt_min_r" value="0.70" />
+<param name="rrt_step_size" value="0.3" />
+<param name="obs_r" value="0.2" />
+<param name="goal_reach_th" value="$(arg goal_reach_th)" />
+<param name="resample_time_th" value="5.5" />
+<param name="frontier_search_th" value="3.0" />
+<param name="random_sample_r" value="3.0" />
+<param name="goal_cluster_num" value="20" />
+<param name="gas_max" value="63000.0" />
+<param name="gas_high_th" value="2000.0" />
+<param name="gas_low_th" value="500.0" />
+<param name="sensor_window_length" value="6.0" />
+<param name="k1" value="0.3" />
+</node>
+
+</group>
+
+<node pkg="tf" type="static_transform_publisher" name="world_to_$(arg robot1)_tf_broadcaster"  args="0 0 0 0 0 0 /map /$(arg robot1)/map 100"/>
+
+<!-- rviz -->
+<node name="rviz1" pkg="rviz" type="rviz" args="-d $(find dmss)/params/rviz/$(arg robot1).rviz"  if="$(arg visual)" />
+
+<arg name="robot2" default="r2"/>
+<arg name="robot2_x_pos" default="-0.5"/>
+<arg name="robot2_y_pos" default="-0.7"/>
+<arg name="robot2_z_pos" default="0.3"/>
+<arg name="robot2_yaw"   default="1.57"/>
+
+<group ns = "$(arg robot2)">
+
+<!-- robot state publisher -->
+<node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" output="screen">
+<param name="publish_frequency" type="double" value="50.0" />
+<param name="tf_prefix" value="$(arg robot2)" />
+</node>
+
+<!-- spawn urdf -->
+<param name="robot_description" command="$(find xacro)/xacro --inorder $(find dmss)/params/gazebo/urdf/$(arg robot2).tb3b.urdf.xacro" />
+<node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" args="-urdf -model $(arg robot2) -x $(arg robot2_x_pos) -y $(arg robot2_y_pos) -z $(arg robot2_z_pos) -Y $(arg robot2_yaw) -param robot_description" />
+
+<!-- laser_filters -->
+<node pkg="laser_filters" type="scan_to_scan_filter_chain" output="screen" name="laser_filter">
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/laser_filters.yaml" />
+<remap from="/scan" to="/$(arg robot2)/scan"/>
+<remap from="/scan_filtered" to="/$(arg robot2)/scan_filtered"/>
+</node>
+
+<!-- Gmapping -->
+<node pkg="gmapping" type="slam_gmapping" name="turtlebot3_slam_gmapping" output="log">
+<remap from="/$(arg robot2)/scan" to="/$(arg robot2)/scan_filtered"/>
+<param name="base_frame" value="$(arg robot2)/base_footprint"/>
+<param name="odom_frame" value="$(arg robot2)/odom"/>
+<param name="map_frame"  value="$(arg robot2)/map"/>
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/gmapping.yaml" />
+</node>
+
+<!-- move_base -->
+<node pkg="move_base" type="move_base" respawn="false" name="move_base" output="screen">
+<param name="base_global_planner" value="navfn/NavfnROS"/>
+<param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/costmap_common_params_$(arg model).yaml" command="load" ns="global_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/costmap_common_params_$(arg model).yaml" command="load" ns="local_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/local_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/global_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/move_base_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot2)/dwa_local_planner_params_$(arg model).yaml" command="load" />
+<remap from="cmd_vel" to="/$(arg robot2)/cmd_vel"/>
+<remap from="odom" to="/$(arg robot2)/odom"/>
+</node>
+
+<!-- gas_sensor -->
+<node pkg="simulated_gas_sensor" type="simulated_gas_sensor" name="fake_mox" output="screen">
+<param name="/sensor_model" value="0" />
+<param name="odom_topic_name" value="/$(arg robot2)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/Sensor_reading" to="/$(arg robot2)/Sensor_reading" />
+<remap from="/Sensor_display" to="/$(arg robot2)/Sensor_display" />
+</node>
+
+<!-- anemometer -->
+<node pkg="simulated_anemometer" type="simulated_anemometer" name="fake_anemometer" output="screen">	        
+<param name="odom_topic_name" value="/$(arg robot2)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/WindSensor_reading" to="/$(arg robot2)/WindSensor_reading" />
+<remap from="/WindSensor_display" to="/$(arg robot2)/WindSensor_display" />
+</node>
+
+<!-- main -->
+<node name="main" pkg="dmss" type="dmss_node" output="log" required="true">
+<param name="robot_id" value="$(arg robot2)" />
+<param name="manager_topic" value="$(arg manager_topic)" />
+<param name="net_topic" value="$(arg net_topic)" />
+<param name="max_tracker" value="1" />
+<param name="iter_rate" value="$(arg iter_rate)" />
+<param name="map_topic" value="/$(arg robot2)/map" />
+<param name="pose_topic" value="/$(arg robot2)/odom" />
+<param name="real_pose_topic" value="/$(arg robot2)/global_odom" />
+<param name="move_base_name" value="/$(arg robot2)/move_base" />
+<param name="gas_sensor_topic" value="/$(arg robot2)/Sensor_reading" />
+<param name="anemometer_topic" value="/$(arg robot2)/WindSensor_reading" />
+<param name="data_path" value="$(arg data_path)" />
+<param name="visual" value="$(arg visual)" />
+
+<param name="rrt_max_iter" value="200" />
+<param name="rrt_max_r" value="3.0" />
+<param name="rrt_min_r" value="0.70" />
+<param name="rrt_step_size" value="0.3" />
+<param name="obs_r" value="0.2" />
+<param name="goal_reach_th" value="$(arg goal_reach_th)" />
+<param name="resample_time_th" value="5.5" />
+<param name="frontier_search_th" value="3.0" />
+<param name="random_sample_r" value="3.0" />
+<param name="goal_cluster_num" value="20" />
+<param name="gas_max" value="63000.0" />
+<param name="gas_high_th" value="2000.0" />
+<param name="gas_low_th" value="500.0" />
+<param name="sensor_window_length" value="6.0" />
+<param name="k1" value="0.3" />
+</node>
+
+</group>
+
+<node pkg="tf" type="static_transform_publisher" name="world_to_$(arg robot2)_tf_broadcaster"  args="0 0 0 0 0 0 /map /$(arg robot2)/map 100"/>
+
+<!-- rviz -->
+<node name="rviz2" pkg="rviz" type="rviz" args="-d $(find dmss)/params/rviz/$(arg robot2).rviz"  if="$(arg visual)" />
+
+<arg name="robot3" default="r3"/>
+<arg name="robot3_x_pos" default="-0.5"/>
+<arg name="robot3_y_pos" default="-1.2"/>
+<arg name="robot3_z_pos" default="0.3"/>
+<arg name="robot3_yaw"   default="1.57"/>
+
+<group ns = "$(arg robot3)">
+
+<!-- robot state publisher -->
+<node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" output="screen">
+<param name="publish_frequency" type="double" value="50.0" />
+<param name="tf_prefix" value="$(arg robot3)" />
+</node>
+
+<!-- spawn urdf -->
+<param name="robot_description" command="$(find xacro)/xacro --inorder $(find dmss)/params/gazebo/urdf/$(arg robot3).tb3b.urdf.xacro" />
+<node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" args="-urdf -model $(arg robot3) -x $(arg robot3_x_pos) -y $(arg robot3_y_pos) -z $(arg robot3_z_pos) -Y $(arg robot3_yaw) -param robot_description" />
+
+<!-- laser_filters -->
+<node pkg="laser_filters" type="scan_to_scan_filter_chain" output="screen" name="laser_filter">
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/laser_filters.yaml" />
+<remap from="/scan" to="/$(arg robot3)/scan"/>
+<remap from="/scan_filtered" to="/$(arg robot3)/scan_filtered"/>
+</node>
+
+<!-- Gmapping -->
+<node pkg="gmapping" type="slam_gmapping" name="turtlebot3_slam_gmapping" output="log">
+<remap from="/$(arg robot3)/scan" to="/$(arg robot3)/scan_filtered"/>
+<param name="base_frame" value="$(arg robot3)/base_footprint"/>
+<param name="odom_frame" value="$(arg robot3)/odom"/>
+<param name="map_frame"  value="$(arg robot3)/map"/>
+<rosparam command="load" file="$(find dmss)/params/gazebo/config/gmapping.yaml" />
+</node>
+
+<!-- move_base -->
+<node pkg="move_base" type="move_base" respawn="false" name="move_base" output="screen">
+<param name="base_global_planner" value="navfn/NavfnROS"/>
+<param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/costmap_common_params_$(arg model).yaml" command="load" ns="global_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/costmap_common_params_$(arg model).yaml" command="load" ns="local_costmap" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/local_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/global_costmap_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/move_base_params.yaml" command="load" />
+<rosparam file="$(find dmss)/params/move_base/$(arg robot3)/dwa_local_planner_params_$(arg model).yaml" command="load" />
+<remap from="cmd_vel" to="/$(arg robot3)/cmd_vel"/>
+<remap from="odom" to="/$(arg robot3)/odom"/>
+</node>
+
+<!-- gas_sensor -->
+<node pkg="simulated_gas_sensor" type="simulated_gas_sensor" name="fake_mox" output="screen">
+<param name="/sensor_model" value="0" />
+<param name="odom_topic_name" value="/$(arg robot3)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/Sensor_reading" to="/$(arg robot3)/Sensor_reading" />
+<remap from="/Sensor_display" to="/$(arg robot3)/Sensor_display" />
+</node>
+
+<!-- anemometer -->
+<node pkg="simulated_anemometer" type="simulated_anemometer" name="fake_anemometer" output="screen">	        
+<param name="odom_topic_name" value="/$(arg robot3)/global_odom" />
+<param name="offset_x" value="0.0" />
+<param name="offset_y" value="0.0" />
+<param name="offset_z" value="0.4" />
+<remap from="/WindSensor_reading" to="/$(arg robot3)/WindSensor_reading" />
+<remap from="/WindSensor_display" to="/$(arg robot3)/WindSensor_display" />
+</node>
+
+<!-- main -->
+<node name="main" pkg="dmss" type="dmss_node" output="log" required="true">
+<param name="robot_id" value="$(arg robot3)" />
+<param name="manager_topic" value="$(arg manager_topic)" />
+<param name="net_topic" value="$(arg net_topic)" />
+<param name="max_tracker" value="1" />
+<param name="iter_rate" value="$(arg iter_rate)" />
+<param name="map_topic" value="/$(arg robot3)/map" />
+<param name="pose_topic" value="/$(arg robot3)/odom" />
+<param name="real_pose_topic" value="/$(arg robot3)/global_odom" />
+<param name="move_base_name" value="/$(arg robot3)/move_base" />
+<param name="gas_sensor_topic" value="/$(arg robot3)/Sensor_reading" />
+<param name="anemometer_topic" value="/$(arg robot3)/WindSensor_reading" />
+<param name="data_path" value="$(arg data_path)" />
+<param name="visual" value="$(arg visual)" />
+
+<param name="rrt_max_iter" value="200" />
+<param name="rrt_max_r" value="3.0" />
+<param name="rrt_min_r" value="0.70" />
+<param name="rrt_step_size" value="0.3" />
+<param name="obs_r" value="0.2" />
+<param name="goal_reach_th" value="$(arg goal_reach_th)" />
+<param name="resample_time_th" value="5.5" />
+<param name="frontier_search_th" value="3.0" />
+<param name="random_sample_r" value="3.0" />
+<param name="goal_cluster_num" value="20" />
+<param name="gas_max" value="63000.0" />
+<param name="gas_high_th" value="2000.0" />
+<param name="gas_low_th" value="500.0" />
+<param name="sensor_window_length" value="6.0" />
+<param name="k1" value="0.3" />
+</node>
+
+</group>
+
+<node pkg="tf" type="static_transform_publisher" name="world_to_$(arg robot3)_tf_broadcaster"  args="0 0 0 0 0 0 /map /$(arg robot3)/map 100"/>
+
+<!-- rviz -->
+<node name="rviz3" pkg="rviz" type="rviz" args="-d $(find dmss)/params/rviz/$(arg robot3).rviz"  if="$(arg visual)" />
+</launch>

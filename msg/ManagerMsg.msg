@@ -1,0 +1,13 @@
+string robotid
+float64 time
+float64 robotx
+float64 roboty
+float64 robotrealx
+float64 robotrealy
+float64 robotroll
+float64 robotpitch
+float64 gas
+bool gashit
+int16 iteration
+string state
+string message
